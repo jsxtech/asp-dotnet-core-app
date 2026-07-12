@@ -1,5 +1,3 @@
-#nullable enable
-
 static class AppConstants
 {
     public const int MaxPageSize = 100;
