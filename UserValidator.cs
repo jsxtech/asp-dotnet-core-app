@@ -1,4 +1,3 @@
-#nullable enable
 using FluentValidation;
 
 class UserValidator : AbstractValidator<User>
