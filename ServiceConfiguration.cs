@@ -1,4 +1,3 @@
-#nullable enable
 using Microsoft.EntityFrameworkCore;
 using System.Threading.RateLimiting;
 
@@ -17,7 +16,7 @@ static class ServiceConfiguration
         ConfigureCaching(builder);
         ConfigureRateLimiting(builder);
         
-        builder.Services.AddSingleton<UserValidator>();
+        builder.Services.AddTransient<UserValidator>();
         builder.Services.AddAuthorization();
         builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
         builder.Services.Configure<KestrelServerOptions>(o => o.Limits.MaxRequestBodySize = AppConstants.MaxRequestBodySize);
@@ -38,10 +37,11 @@ static class ServiceConfiguration
 
     static void ConfigureCors(WebApplicationBuilder builder)
     {
-        var origins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>();
+        var origins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
+            ?.Where(o => !string.IsNullOrWhiteSpace(o)).ToArray();
         builder.Services.AddCors(o => o.AddDefaultPolicy(p => 
         {
-            if (origins?.Length > 0) p.WithOrigins(origins);
+            if (origins is { Length: > 0 }) p.WithOrigins(origins);
             else if (builder.Environment.IsDevelopment()) p.AllowAnyOrigin();
             else throw new InvalidOperationException("AllowedOrigins must be configured in production");
             p.WithMethods("GET", "POST", "PUT", "DELETE").AllowAnyHeader();
@@ -61,6 +61,20 @@ static class ServiceConfiguration
     }
 
     static void ConfigureRateLimiting(WebApplicationBuilder builder) =>
-        builder.Services.AddRateLimiter(o => o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
-            _ => RateLimitPartition.GetFixedWindowLimiter("global", _ => new() { Window = TimeSpan.FromMinutes(1), PermitLimit = AppConstants.RateLimitPerMinute })));
+        builder.Services.AddRateLimiter(o =>
+        {
+            o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            o.OnRejected = async (context, ct) =>
+            {
+                context.HttpContext.Response.ContentType = "application/json";
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                    context.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
+                await context.HttpContext.Response.WriteAsJsonAsync(
+                    ApiResponse<object?>.Fail("Rate limit exceeded. Try again later."), ct);
+            };
+            o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
+                ctx => RateLimitPartition.GetFixedWindowLimiter(
+                    ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+                    _ => new() { Window = TimeSpan.FromMinutes(1), PermitLimit = AppConstants.RateLimitPerMinute }));
+        });
 }
