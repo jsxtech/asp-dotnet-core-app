@@ -1,4 +1,3 @@
-#nullable enable
 using Microsoft.EntityFrameworkCore;
 
 class AppDbContext : DbContext
@@ -13,15 +12,26 @@ class AppDbContext : DbContext
             entity.HasKey(u => u.Id);
             entity.HasIndex(u => u.Name);
             entity.Property(u => u.Name).IsRequired().HasMaxLength(AppConstants.MaxNameLength);
-            entity.Property(u => u.CreatedAt).HasDefaultValueSql("NOW()");
-            entity.Property(u => u.UpdatedAt).HasDefaultValueSql("NOW()");
+            entity.Property(u => u.CreatedAt).HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
+            entity.Property(u => u.UpdatedAt).HasDefaultValueSql("NOW() AT TIME ZONE 'UTC'");
         });
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        foreach (var entry in ChangeTracker.Entries<User>().Where(e => e.State == EntityState.Modified))
-            entry.Entity.UpdatedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        foreach (var entry in ChangeTracker.Entries<User>())
+        {
+            if (entry.State == EntityState.Added)
+            {
+                entry.Entity.CreatedAt = now;
+                entry.Entity.UpdatedAt = now;
+            }
+            else if (entry.State == EntityState.Modified)
+            {
+                entry.Entity.UpdatedAt = now;
+            }
+        }
         
         return base.SaveChangesAsync(cancellationToken);
     }
