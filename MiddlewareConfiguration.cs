@@ -1,5 +1,3 @@
-#nullable enable
-
 static class MiddlewareConfiguration
 {
     public static void ConfigureMiddleware(this WebApplication app)
