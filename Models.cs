@@ -1,6 +1,4 @@
-#nullable enable
-
-record UserDto(string Name);
+record UserDto(string? Name);
 
 record UserResponse(int Id, string Name, DateTime CreatedAt, DateTime UpdatedAt)
 {
@@ -15,7 +13,7 @@ record ApiResponse<T>(bool Success, T? Data, string? Error)
     public static ApiResponse<T> Fail(string error) => new(false, default, error);
 }
 
-record User
+class User
 {
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
