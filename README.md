@@ -26,8 +26,8 @@ GET    /                    - Hello World
 GET    /health              - Health check (DB + memory status)
 GET    /api/time            - Current server time
 GET    /api/config          - Application configuration
-GET    /api/metrics         - System metrics (memory, CPU, threads, uptime)
-GET    /api/stats           - User statistics (total, recent, oldest)
+GET    /api/metrics         - System metrics (memory, CPU, threads, uptime) [dev only]
+GET    /api/stats           - User statistics (total, recent, oldest) [dev only]
 GET    /api/users           - List users (paginated, cached)
 GET    /api/users/search    - Search users by name
 GET    /api/users/{id}      - Get user by ID
@@ -41,7 +41,8 @@ POST   /api/users/bulk      - Create multiple users (max 100)
 - **CORS** - Configurable cross-origin resource sharing (restricted methods)
 - **HTTPS/HSTS** - Enforced in production
 - **Request Size Limits** - 10MB max body size
-- **Rate Limiting** - 100 requests/minute per client
+- **Rate Limiting** - 100 requests/minute per client (partitioned by client IP)
+- **Forwarded Headers** - Honors X-Forwarded-For/Proto behind a reverse proxy
 - **Input Validation** - ID validation, length checks, FluentValidation
 - **Non-root Container** - Runs as unprivileged user
 - **Configuration Validation** - Startup checks for required settings
@@ -103,6 +104,7 @@ docker build -t aspdotnetcoreapp .
 docker run -p 5000:8080 aspdotnetcoreapp
 
 # Or use Docker Compose (includes PostgreSQL)
+# First set credentials: cp .env.example .env  (then edit .env)
 docker-compose up
 ```
 
@@ -125,6 +127,10 @@ AllowedOrigins__0=https://yourdomain.com
   }
 }
 ```
+
+> The production config (`appsettings.Production.json`) intentionally omits the connection
+> string. Supply it via the `ConnectionStrings__DefaultConnection` environment variable /
+> secret store. For Docker Compose, copy `.env.example` to `.env` and set `POSTGRES_*`.
 
 ### AppConstants (Configurable Limits)
 ```csharp
@@ -202,7 +208,10 @@ curl http://localhost:5000/api/metrics
 # Development - auto-migrates on startup
 ASPNETCORE_ENVIRONMENT=Development dotnet run
 
-# Production - manual migration required
+# Create a new migration after model changes
+dotnet ef migrations add <Name>
+
+# Production - apply migrations manually (not run automatically)
 dotnet ef database update
 ```
 
