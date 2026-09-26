@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Threading.RateLimiting;
 
 static class ServiceConfiguration
@@ -11,6 +12,7 @@ static class ServiceConfiguration
         builder.Services.AddSwaggerGen(c => c.SwaggerDoc("v1", new() { Title = "User API", Version = "v1" }));
         
         AddHealthChecks(builder);
+        ConfigureForwardedHeaders(builder);
         ConfigureCors(builder);
         ConfigureDatabase(builder);
         ConfigureCaching(builder);
@@ -21,6 +23,17 @@ static class ServiceConfiguration
         builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
         builder.Services.Configure<KestrelServerOptions>(o => o.Limits.MaxRequestBodySize = AppConstants.MaxRequestBodySize);
     }
+
+    static void ConfigureForwardedHeaders(WebApplicationBuilder builder) =>
+        builder.Services.Configure<ForwardedHeadersOptions>(o =>
+        {
+            o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            // Running behind a container/reverse proxy of unknown address; clear the default
+            // loopback-only restriction so X-Forwarded-* headers are honored. Ensure only a
+            // trusted proxy is exposed to clients in production.
+            o.KnownNetworks.Clear();
+            o.KnownProxies.Clear();
+        });
 
     static void ValidateConfiguration(WebApplicationBuilder builder)
     {
