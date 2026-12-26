@@ -30,7 +30,6 @@ static class MiddlewareConfiguration
         app.UseRateLimiter();
         app.UseResponseCompression();
         app.UseAuthorization();
-        app.UseResponseCaching();
         app.UseOutputCache();
     }
 }

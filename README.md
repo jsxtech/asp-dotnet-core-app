@@ -49,8 +49,7 @@ POST   /api/users/bulk      - Create multiple users (max 100)
 
 ### Performance
 - **Response Compression** - Gzip/Brotli for HTTPS
-- **Output Caching** - 5-minute default, 30s for user list (varies by query params)
-- **Response Caching** - Built-in HTTP caching
+- **Output Caching** - User lists are cached for 30 seconds by page and page size. Writes invalidate all cached pages.
 - **Connection Pooling** - Optimized database connections
 - **Connection Retry** - 3 automatic retries on failure
 - **Database Indexing** - Indexed Name field
@@ -144,7 +143,6 @@ RateLimitPerMinute = 100       // Rate limit threshold
 DatabaseRetryCount = 3         // Connection retry attempts
 DatabaseTimeoutSeconds = 30    // Query timeout
 MemoryThresholdBytes = 500MB   // Health check threshold
-CacheExpirationMinutes = 5     // Default cache duration
 UsersCacheExpirationSeconds = 30 // User list cache duration
 ```
 
