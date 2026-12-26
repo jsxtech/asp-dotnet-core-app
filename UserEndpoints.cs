@@ -25,9 +25,11 @@ static class UserEndpoints
         logger.LogDebug("Fetching users: page={Page}, pageSize={PageSize}", page, pageSize);
         
         var total = await db.Users.CountAsync(ct);
+        var offset = Math.Min((long)(page - 1) * pageSize, total);
         var users = await db.Users.AsNoTracking()
             .OrderByDescending(u => u.CreatedAt)
-            .Skip((page - 1) * pageSize)
+            .ThenByDescending(u => u.Id)
+            .Skip((int)offset)
             .Take(pageSize)
             .Select(u => new UserResponse(u.Id, u.Name, u.CreatedAt, u.UpdatedAt))
             .ToListAsync(ct);
@@ -48,6 +50,7 @@ static class UserEndpoints
         var users = await db.Users.AsNoTracking()
             .Where(u => EF.Functions.ILike(u.Name, $"%{escapedName}%", "\\"))
             .OrderBy(u => u.Name)
+            .ThenBy(u => u.Id)
             .Take(AppConstants.SearchResultLimit)
             .Select(u => new UserResponse(u.Id, u.Name, u.CreatedAt, u.UpdatedAt))
             .ToListAsync(ct);
@@ -73,7 +76,7 @@ static class UserEndpoints
         
         db.Users.Add(user);
         await db.SaveChangesAsync(ct);
-        await cache.EvictByTagAsync(UsersCacheTag, ct);
+        await cache.EvictByTagAsync(UsersCacheTag, CancellationToken.None);
         return Results.Created($"/api/users/{user.Id}", ApiResponse<UserResponse>.Ok(UserResponse.From(user)));
     }
 
@@ -89,7 +92,7 @@ static class UserEndpoints
         if (!validation.IsValid) return Results.BadRequest(ApiResponse<object?>.Fail(string.Join("; ", validation.Errors.Select(e => e.ErrorMessage))));
         
         await db.SaveChangesAsync(ct);
-        await cache.EvictByTagAsync(UsersCacheTag, ct);
+        await cache.EvictByTagAsync(UsersCacheTag, CancellationToken.None);
         return Results.Ok(ApiResponse<UserResponse>.Ok(UserResponse.From(user)));
     }
 
@@ -102,11 +105,11 @@ static class UserEndpoints
         
         db.Users.Remove(user);
         await db.SaveChangesAsync(ct);
-        await cache.EvictByTagAsync(UsersCacheTag, ct);
+        await cache.EvictByTagAsync(UsersCacheTag, CancellationToken.None);
         return Results.NoContent();
     }
 
-    static async Task<IResult> BulkCreateUsers(List<UserDto>? dtos, AppDbContext db, UserValidator validator, IOutputCacheStore cache, CancellationToken ct)
+    static async Task<IResult> BulkCreateUsers(List<UserDto?>? dtos, AppDbContext db, UserValidator validator, IOutputCacheStore cache, CancellationToken ct)
     {
         if (dtos is null || dtos.Count == 0)
             return Results.BadRequest(ApiResponse<object?>.Fail("Request must contain at least one user"));
@@ -114,7 +117,7 @@ static class UserEndpoints
         if (dtos.Count > AppConstants.MaxBulkUsers) 
             return Results.BadRequest(ApiResponse<object?>.Fail($"Maximum {AppConstants.MaxBulkUsers} users per request"));
         
-        var users = dtos.Select(dto => new User { Name = dto.Name?.Trim() ?? string.Empty }).ToList();
+        var users = dtos.Select(dto => new User { Name = dto?.Name?.Trim() ?? string.Empty }).ToList();
         var validationTasks = users.Select(u => validator.ValidateAsync(u, ct));
         var validationResults = await Task.WhenAll(validationTasks);
         
@@ -129,7 +132,7 @@ static class UserEndpoints
         
         db.Users.AddRange(users);
         await db.SaveChangesAsync(ct);
-        await cache.EvictByTagAsync(UsersCacheTag, ct);
+        await cache.EvictByTagAsync(UsersCacheTag, CancellationToken.None);
         
         return Results.Created("/api/users/bulk", ApiResponse<IEnumerable<UserResponse>>.Ok(users.Select(UserResponse.From)));
     }
