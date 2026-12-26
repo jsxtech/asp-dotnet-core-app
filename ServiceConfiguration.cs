@@ -68,9 +68,7 @@ static class ServiceConfiguration
 
     static void ConfigureCaching(WebApplicationBuilder builder)
     {
-        builder.Services.AddMemoryCache();
-        builder.Services.AddResponseCaching();
-        builder.Services.AddOutputCache(o => o.AddBasePolicy(b => b.Expire(TimeSpan.FromMinutes(AppConstants.CacheExpirationMinutes))));
+        builder.Services.AddOutputCache();
     }
 
     static void ConfigureRateLimiting(WebApplicationBuilder builder) =>
